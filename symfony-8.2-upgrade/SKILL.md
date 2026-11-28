@@ -13,9 +13,14 @@ new features by topic. Read the section a step names before doing that step.
 
 - Work on a branch, never on the default branch.
 - Commit only when the user asks. One commit per step, and one per recipe.
-- **Never apply the `doctrine/doctrine-migrations-bundle` recipe update** when
-  the project uses recipe 3.7 (`src/Migrations`, `App\Migrations` namespace).
-  It downgrades to 3.1 and Doctrine then finds no migrations.
+- **Never commit the `doctrine/doctrine-migrations-bundle` recipe update as it
+  comes.** It only changes the configured migrations path and namespace, not the
+  migration files, and Doctrine then finds no migrations. From recipe 3.1 it
+  moves the config to `src/Migrations` / `App\Migrations`; on a project that
+  already uses 3.7 it can go back to `migrations/` / `DoctrineMigrations`.
+  Follow reference section 4a: either skip the recipe, or move the files and
+  rename the rows of `doctrine_migration_versions`. Never touch a production
+  database yourself: the user runs the rename SQL there.
 - Read the project's `CLAUDE.md`, `AGENTS.md` and `Makefile` first, and run the
   test suite the way they say (for example `make tests`, which may recreate the
   test database).
@@ -59,6 +64,9 @@ new features by topic. Read the section a step names before doing that step.
      `{% block importmap %}`.
    - framework-bundle replaces `AGENTS.md`: tell the user, and offer to merge
      back their own instructions.
+   - doctrine-migrations-bundle: apply it on its own, run
+     `doctrine:migrations:status`, show the user what it changes, and follow
+     reference section 4a.
 
 6. **Verify.**
    ```bash

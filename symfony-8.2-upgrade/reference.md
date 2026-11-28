@@ -123,10 +123,8 @@ composer recipes:update <package> -n   # one recipe at a time, one commit each
 
 Review each diff. Conflicts are normal in customised files.
 
-- **Skip `doctrine/doctrine-migrations-bundle`** if the project uses recipe 3.7
-  (`src/Migrations`, `App\Migrations`). The Flex server only knows 3.1, and the
-  "update" moves migrations to `/migrations` with the `DoctrineMigrations`
-  namespace, after which Doctrine finds no migrations.
+- **Don't commit `doctrine/doctrine-migrations-bundle` as it comes.** See
+  section 4a.
 - **Root keys.** The 8.2 recipes configure each component at its own root key
   (`asset_mapper:`, `mailer:`, `messenger:`, `notifier:`, `router:`,
   `translation:`, `validation:`, `cache:`), not under `framework:`.
@@ -167,6 +165,73 @@ Review each diff. Conflicts are normal in customised files.
 
 Then run `lint:container`, `lint:yaml config`, `lint:twig templates`, the test
 suite, and a prod cache warmup.
+
+## 4a. The doctrine-migrations-bundle recipe
+
+Recipe 3.7 (for Symfony 8.2 apps) changes `config/packages/doctrine_migrations.yaml`
+from `'DoctrineMigrations': '%kernel.project_dir%/migrations'` to
+`'App\Migrations': '%kernel.project_dir%/src/Migrations'`, adds
+`enable_service_migrations: true` (migrations become autowired services), and
+moves `migrations/.gitignore` to `src/Migrations/.gitignore`. **It doesn't move
+the migration files or change their namespace.** On a project that already uses
+3.7, the "update" can go the other way.
+
+Doctrine records the migrations it ran by class name in the
+`doctrine_migration_versions` table (`DoctrineMigrations\Version20240525151359`).
+After the recipe alone, `doctrine:migrations:status` shows every executed
+migration as "executed unavailable" and 0 available. After the files are moved
+but before the rows are renamed, it shows them all as **new**, and
+`bin/deploy` (or any `migrate -n`) runs them all again on the existing schema.
+
+Choose one:
+
+1. **Skip the recipe.** Stay on 3.1. Nothing changes, and `composer recipes`
+   keeps listing the update.
+2. **Move everything** (tested on a MariaDB project with 25 migrations):
+   1. Back up the table of the dev database, e.g.
+      `mariadb-dump ... doctrine_migration_versions > backup.sql`.
+   2. Apply the recipe, then move the files and change their namespace:
+      ```bash
+      git mv migrations/*.php src/Migrations/
+      sed -i 's/^namespace DoctrineMigrations;$/namespace App\\Migrations;/' src/Migrations/*.php
+      rmdir migrations
+      ```
+   3. Rename the rows. The statement is idempotent (a second run changes 0
+      rows) and keeps `executed_at`:
+      ```bash
+      php bin/console dbal:run-sql "UPDATE doctrine_migration_versions SET version = CONCAT('App\\\\Migrations\\\\', SUBSTRING(version, 20)) WHERE LEFT(version, 19) = 'DoctrineMigrations\\\\'"
+      ```
+      `DoctrineMigrations\` is 19 characters, so `SUBSTRING(version, 20)` is
+      the bare class name. SQL doubles each backslash, and bash in double
+      quotes doubles it again, so the command line has four. Undo:
+      ```bash
+      php bin/console dbal:run-sql "UPDATE doctrine_migration_versions SET version = CONCAT('DoctrineMigrations\\\\', SUBSTRING(version, 16)) WHERE LEFT(version, 15) = 'App\\\\Migrations\\\\'"
+      ```
+      Test both commands exactly as written. Only tested on MariaDB. On
+      PostgreSQL a backslash in a standard string isn't an escape, so the SQL
+      needs single backslashes (two on the command line): check before use.
+   4. Check: `doctrine:migrations:status` shows all executed, 0 new, 0
+      "executed unavailable", and `migrate -n --allow-no-migration` says
+      "Already at the latest version".
+   5. Check a fresh database too (CI does this): drop and create the test
+      database, `doctrine:migrations:migrate -n`, `doctrine:schema:validate`.
+   6. The migrations are now under `src/`, so PHPStan, Rector and
+      PHP-CS-Fixer see them. Rector may want to rewrite old migrations
+      (`SimplifyQuoteEscapeRector`): skip `src/Migrations` in `rector.php`
+      instead of changing migrations that already ran.
+   7. Write the prod steps into the project, e.g.
+      `docs/migrations-namespace.md`, with both SQL statements.
+
+   **Order on every existing database (prod, copies):** run the rename once,
+   before the `bin/deploy` that ships the moved files (before or after
+   `git pull`). Don't run it earlier while the old code can still be deployed:
+   that deploy's `migrate` would then find "executed unavailable" migrations.
+   New databases need nothing. A migration can't do the rename itself, because
+   Doctrine plans the run before any migration executes.
+
+   The dev database used for the test is renamed: on the default branch,
+   before the merge, Doctrine sees the migrations as new. Don't run `migrate`
+   there, or run the undo statement.
 
 ## 5. Optional simplifications
 
