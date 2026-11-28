@@ -68,7 +68,10 @@ new features by topic. Read the section a step names before doing that step.
    symfony console debug:container --deprecations
    rm -rf var/cache/prod && APP_ENV=prod APP_DEBUG=0 symfony console cache:warmup
    ```
-   plus the full test suite.
+   plus the full test suite. Run the suite once more without `var/log/`, as
+   on a fresh CI checkout (`mv var/log var/log.bak`, run, move it back):
+   tests that write files into `var/log/` pass locally and fail in CI
+   (reference section 2). After pushing, watch the CI run.
 
 7. **Propose the simplifications** (reference section 5). Check which apply
    to the project (custom entry point, Doctrine `mappings`, options set to

@@ -39,6 +39,18 @@ make tests          # or your full test suite
   firewall redirected to the login page. Tests that expect a redirect for an
   invalid token must expect a 403. A controller can also take a nullable
   `?InvalidCsrfTokenException $e` argument to handle the failure itself.
+- **Tests that write into `var/log/` can fail in CI only.** After the update,
+  nothing in the test run may create `var/log/` before such a test runs. On a
+  fresh checkout, `file_put_contents('var/log/deploy.log', ...)` then fails
+  with only a warning, the test continues without the file, and its
+  assertions fail. Locally `var/log/` already exists, so the tests pass.
+  Create the folder in `setUp()`:
+
+  ```php
+  new Filesystem()->mkdir(\dirname($this->logFile));
+  ```
+
+  Reproduce it locally by moving `var/log/` aside and running the tests.
 - **[BEHAVIOR CHANGE]** Mailer and Notifier test assertions see the emails of
   all requests made by the test client, not only the last one. Tests that
   expect "no email" after a second request must change.
