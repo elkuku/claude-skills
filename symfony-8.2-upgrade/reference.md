@@ -173,8 +173,14 @@ from `'DoctrineMigrations': '%kernel.project_dir%/migrations'` to
 `'App\Migrations': '%kernel.project_dir%/src/Migrations'`, adds
 `enable_service_migrations: true` (migrations become autowired services), and
 moves `migrations/.gitignore` to `src/Migrations/.gitignore`. **It doesn't move
-the migration files or change their namespace.** On a project that already uses
-3.7, the "update" can go the other way.
+the migration files or change their namespace.**
+
+On a project that already uses recipe 3.7 (`src/Migrations`, `App\Migrations`),
+the 8.2 update only changes the recipe `ref` in `symfony.lock`: no config,
+files or database change. Check with `git diff --cached` and
+`doctrine:migrations:status`, then commit it. (Before the 3.7 recipe was
+published, the Flex server only knew 3.1, and an "update" moved such a project
+back to `migrations/` / `DoctrineMigrations`. That no longer happens.)
 
 Doctrine records the migrations it ran by class name in the
 `doctrine_migration_versions` table (`DoctrineMigrations\Version20240525151359`).
